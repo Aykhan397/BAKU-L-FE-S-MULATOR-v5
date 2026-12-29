@@ -9,7 +9,8 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Build Android APK
+    runs-on: ubuntu-22.04
 
     container:
       image: barichello/godot-ci:4.3
@@ -17,21 +18,29 @@ jobs:
     steps:
       - name: Download repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Prepare Godot
+      - name: Prepare Godot Android
         run: |
-          mkdir -p ~/.local/share/godot/export_templates/
-          mkdir -p ~/.config/
-          mv /root/.config/godot ~/.config/godot
-          mv /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
-          echo 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"' >> ~/.config/godot/editor_settings-4.3.tres
+          mkdir -p "$HOME/.config"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+
+          if [ "$HOME" != "/root" ]; then
+            cp -a /root/.config/godot "$HOME/.config/"
+            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+          fi
+
+          godot --version
+          ls /usr/lib/android-sdk
 
       - name: Extract game ZIP
         run: |
-          mkdir game
-          unzip -o BAKU_LIFE_SHADOWS_V5.zip -d game
+          mkdir -p game
+          unzip -q BAKU_LIFE_SHADOWS_V5.zip -d game
+          test -f game/project.godot
 
-      - name: Create Android preset
+      - name: Create Android Export Preset
         run: |
           cat > game/export_presets.cfg <<'EOF'
           [preset.0]
@@ -52,8 +61,7 @@ jobs:
           [preset.0.options]
           custom_template/debug=""
           custom_template/release=""
-          gradle_build/use_gradle_build=true
-          gradle_build/export_format=0
+          gradle_build/use_gradle_build=false
           architectures/armeabi-v7a=false
           architectures/arm64-v8a=true
           architectures/x86=false
@@ -66,14 +74,18 @@ jobs:
           screen/immersive_mode=true
           EOF
 
-      - name: Build Android APK
+      - name: Import Game Files
         run: |
-          mkdir -p game/build
           godot --headless --path game --editor --quit
-          godot --headless --path game --export-debug "Android" game/build/BakuLifeSimulator.apk
+
+      - name: Build APK
+        run: |
+          mkdir -p build
+          godot --headless --path game --export-debug "Android" "$GITHUB_WORKSPACE/build/BakuLifeSimulator.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Baku-Life-Simulator-APK
-          path: game/build/BakuLifeSimulator.apk
+          path: build/BakuLifeSimulator.apk
+          if-no-files-found: error
