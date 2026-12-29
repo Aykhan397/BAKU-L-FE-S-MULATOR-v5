@@ -1,4 +1,3 @@
-
 name: Baku Life Simulator APK Build
 
 on:
@@ -27,8 +26,6 @@ jobs:
           cp -a /root/.config/godot/. "$HOME/.config/godot/" || true
 
           cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
-
-          mkdir -p "$HOME/.config/godot"
 
           if [ ! -f "$HOME/debug.keystore" ]; then
             keytool -genkeypair \
@@ -61,6 +58,30 @@ jobs:
         run: |
           mkdir -p game
           unzip -o BAKU_LIFE_SHADOWS_V5.zip -d game
+
+      - name: Create export preset
+        shell: bash
+        run: |
+          cat > game/export_presets.cfg <<'EOF'
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/BakuLifeSimulator.apk"
+
+          [preset.0.options]
+          architectures/arm64-v8a=true
+          architectures/armeabi-v7a=true
+          gradle_build/use_gradle_build=false
+          package/unique_name="com.aykhan.bakulife"
+          package/name="Baku Life Simulator"
+          package/signed=true
+          EOF
+
+          printf '\n[rendering]\ntextures/vram_compression/import_etc2_astc=true\n' >> game/project.godot
 
       - name: Check Android setup
         shell: bash
