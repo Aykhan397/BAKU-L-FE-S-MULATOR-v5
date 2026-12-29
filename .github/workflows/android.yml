@@ -9,8 +9,7 @@ on:
 
 jobs:
   build:
-    name: Build Android APK
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
 
     container:
       image: barichello/godot-ci:4.3
@@ -18,87 +17,73 @@ jobs:
     steps:
       - name: Download repository
         uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: Configure Android SDK
+      - name: Prepare Godot Android
+        shell: bash
         run: |
-          export ANDROID_HOME=/usr/lib/android-sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
+          mkdir -p "$HOME/.config/godot"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
 
-          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -n 1)
+          cp -a /root/.config/godot/. "$HOME/.config/godot/" || true
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            find / -type f -name sdkmanager 2>/dev/null | head -n 10
-            exit 1
+          cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+
+          mkdir -p "$HOME/.config/godot"
+
+          if [ ! -f "$HOME/debug.keystore" ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore "$HOME/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
 
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-33" \
-            "build-tools;33.0.2"
-
-          mkdir -p ~/.config/godot
-
-          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> ~/.config/godot/editor_settings-4.3.tres
-
-          echo 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"' >> ~/.config/godot/editor_settings-4.3.tres
-
-      - name: Extract game ZIP
-        run: |
-          mkdir -p game
-          unzip -q BAKU_LIFE_SHADOWS_V5.zip -d game
-          test -f game/project.godot
-
-      - name: Create Android Export Preset
-        run: |
-          cat > game/export_presets.cfg <<'EOF'
-          [preset.0]
-          name="Android"
-          platform="Android"
-          runnable=true
-          dedicated_server=false
-          custom_features=""
-          export_filter="all_resources"
-          include_filter=""
-          exclude_filter=""
-          export_path="build/BakuLifeSimulator.apk"
-          encryption_include_filters=""
-          encryption_exclude_filters=""
-          encrypt_pck=false
-          encrypt_directory=false
-
-          [preset.0.options]
-          custom_template/debug=""
-          custom_template/release=""
-          gradle_build/use_gradle_build=false
-          architectures/armeabi-v7a=false
-          architectures/arm64-v8a=true
-          architectures/x86=false
-          architectures/x86_64=false
-          version/code=1
-          version/name="1.0"
-          package/unique_name="com.bakulife.simulator"
-          package/name="Baku Life Simulator"
-          package/signed=true
-          screen/immersive_mode=true
+          [resource]
+          export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
           EOF
 
+          echo "Android SDK and Godot settings prepared."
+
+      - name: Extract game ZIP
+        shell: bash
+        run: |
+          mkdir -p game
+          unzip -o BAKU_LIFE_SHADOWS_V5.zip -d game
+
+      - name: Check Android setup
+        shell: bash
+        run: |
+          java -version
+          test -f /usr/lib/android-sdk/platform-tools/adb
+          test -d /usr/lib/android-sdk/build-tools/33.0.2
+          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_debug.apk"
+          echo "Android setup OK"
+
       - name: Import Game Files
+        shell: bash
         run: |
           godot --headless --path game --editor --quit
 
-      - name: Build APK
+      - name: Build Android APK
+        shell: bash
         run: |
-          mkdir -p build
-          godot --headless --path game --export-debug "Android" "$GITHUB_WORKSPACE/build/BakuLifeSimulator.apk"
+          mkdir -p game/build
+          godot --headless --path game --export-debug "Android" game/build/BakuLifeSimulator.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Baku-Life-Simulator-APK
-          path: build/BakuLifeSimulator.apk
-          if-no-files-found: error
+          path: game/build/BakuLifeSimulator.apk
