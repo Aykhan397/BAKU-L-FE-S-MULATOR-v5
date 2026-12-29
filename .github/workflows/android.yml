@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p game
-          unzip -o BAKU_LIFE_SHADOWS_V5.zip -d game
+          unzip -o BAKU_LIFE_SHADOWS_V7.zip -d game
 
       - name: Create export preset
         shell: bash
