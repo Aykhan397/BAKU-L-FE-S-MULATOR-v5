@@ -21,18 +21,31 @@ jobs:
         with:
           lfs: true
 
-      - name: Prepare Godot Android
+      - name: Configure Android SDK
         run: |
-          mkdir -p "$HOME/.config"
-          mkdir -p "$HOME/.local/share/godot/export_templates"
+          export ANDROID_HOME=/usr/lib/android-sdk
+          export ANDROID_SDK_ROOT=$ANDROID_HOME
 
-          if [ "$HOME" != "/root" ]; then
-            cp -a /root/.config/godot "$HOME/.config/"
-            cp -a /root/.local/share/godot/export_templates/4.3.stable "$HOME/.local/share/godot/export_templates/"
+          SDKMANAGER=$(find "$ANDROID_HOME" -type f -name sdkmanager | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            find / -type f -name sdkmanager 2>/dev/null | head -n 10
+            exit 1
           fi
 
-          godot --version
-          ls /usr/lib/android-sdk
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-33" \
+            "build-tools;33.0.2"
+
+          mkdir -p ~/.config/godot
+
+          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> ~/.config/godot/editor_settings-4.3.tres
+
+          echo 'export/android/java_sdk_path = "/usr/lib/jvm/java-17-openjdk-amd64"' >> ~/.config/godot/editor_settings-4.3.tres
 
       - name: Extract game ZIP
         run: |
